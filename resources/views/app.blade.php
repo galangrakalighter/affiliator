@@ -1,68 +1,66 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-smooth">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <title>Affiliate Hub</title>
+    
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
+    
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Figtree', sans-serif; }
+    </style>
 </head>
-<body class="antialiased font-['Figtree'] bg-gray-50 text-gray-800">
+<body class="antialiased bg-gray-50 text-gray-800 min-h-screen flex flex-col">
 
-    @yield('content')
+    <main class="flex-grow">
+        @yield('content')
+    </main>
 
     <script>
+        // Fungsi Modal dengan penanganan klik di luar modal (opsional)
         function toggleModal(modalId) {
             const modal = document.getElementById(modalId);
             if (!modal) return;
-            if (modal.classList.contains('hidden')) {
-                modal.classList.remove('hidden');
-                modal.classList.add('flex');
-            } else {
-                modal.classList.add('hidden');
-                modal.classList.remove('flex');
-            }
+            
+            modal.classList.toggle('hidden');
+            modal.classList.toggle('flex');
+            
+            // Mencegah scroll pada body saat modal terbuka (opsional namun disarankan)
+            document.body.classList.toggle('overflow-hidden', !modal.classList.contains('hidden'));
         }
 
-        function nextRegisterStep() {
+        // Fungsi Register dengan validasi yang lebih bersih
+        function updateRegisterStep(isNext) {
             const slide1 = document.getElementById('registerSlide1');
             const slide2 = document.getElementById('registerSlide2');
             const titleDescription = document.getElementById('registerSubtitle');
             const badge1 = document.getElementById('stepBadge1');
             const badge2 = document.getElementById('stepBadge2');
 
-            // Hanya memvalidasi input yang ada di Slide 1
-            const inputs = slide1.querySelectorAll('input');
-            let valid = true;
-            inputs.forEach(input => {
-                if(!input.checkValidity()) {
-                    input.reportValidity();
-                    valid = false;
+            if (isNext) {
+                // Validasi Slide 1
+                const inputs = slide1.querySelectorAll('input[required]');
+                for (let input of inputs) {
+                    if (!input.checkValidity()) {
+                        input.reportValidity();
+                        return;
+                    }
                 }
-            });
-
-            if (!valid) return;
-
-            slide1.classList.add('hidden');
-            slide2.classList.remove('hidden');
-            titleDescription.innerText = "Complete your creator channel data profile metrics below.";
-            badge1.className = "text-xs font-bold bg-gray-100 text-gray-400 px-3 py-1 rounded-full";
-            badge2.className = "text-xs font-bold bg-emerald-600 text-white px-3 py-1 rounded-full";
-        }
-
-        function prevRegisterStep() {
-            const slide1 = document.getElementById('registerSlide1');
-            const slide2 = document.getElementById('registerSlide2');
-            const titleDescription = document.getElementById('registerSubtitle');
-            const badge1 = document.getElementById('stepBadge1');
-            const badge2 = document.getElementById('stepBadge2');
-
-            slide2.classList.add('hidden');
-            slide1.classList.remove('hidden');
-            titleDescription.innerText = "Please fill in your primary account credentials.";
-            badge1.className = "text-xs font-bold bg-[#003da5] text-white px-3 py-1 rounded-full";
-            badge2.className = "text-xs font-bold bg-gray-100 text-gray-400 px-3 py-1 rounded-full";
+                slide1.classList.add('hidden');
+                slide2.classList.remove('hidden');
+                titleDescription.innerText = "Complete your creator channel data profile metrics below.";
+                badge1.className = "text-xs font-bold bg-gray-100 text-gray-400 px-3 py-1 rounded-full";
+                badge2.className = "text-xs font-bold bg-emerald-600 text-white px-3 py-1 rounded-full";
+            } else {
+                slide2.classList.add('hidden');
+                slide1.classList.remove('hidden');
+                titleDescription.innerText = "Please fill in your primary account credentials.";
+                badge1.className = "text-xs font-bold bg-[#003da5] text-white px-3 py-1 rounded-full";
+                badge2.className = "text-xs font-bold bg-gray-100 text-gray-400 px-3 py-1 rounded-full";
+            }
         }
     </script>
 </body>

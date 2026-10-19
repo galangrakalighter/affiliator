@@ -6,7 +6,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
-
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Validator;
 class CampaignController extends Controller
 {
     /**
@@ -17,12 +18,17 @@ class CampaignController extends Controller
         $campaigns = DB::table('campaign')->orderBy('id', 'desc')->get();
         $products = DB::table('produk')->orderBy('nama_produk', 'asc')->get();
 
-        // Decode JSON produk agar bisa dibaca di list tabel
+        $brands = DB::table('produk')
+                ->join('merek', 'merek.id', '=', 'produk.merek_id')
+                ->whereNotNull('produk.merek_id')
+                ->distinct()
+                ->pluck('merek.nama_merek', 'merek.id');
+
         foreach ($campaigns as $campaign) {
             $campaign->produk_array = json_decode($campaign->produk, true) ?? [];
         }
 
-        return view('admin.campaign', compact('campaigns', 'products'));
+        return view('admin.campaign', compact('campaigns', 'products', 'brands'));
     }
 
     // 2. Proses Simpan Data Campaign (Create)
@@ -453,7 +459,7 @@ class CampaignController extends Controller
                 ->join('users', 'affiliator.id_user', '=', 'users.id')
                 ->join('produk', 'up_video.id_produk', '=', 'produk.id')
                 ->join('merek', 'produk.merek_id', '=', 'merek.id')
-                ->select('up_video.*', 'merek.nama_merek', 'produk.nama_produk', 'users.name as nama_affiliator', 'affiliator.contact')
+                ->select('up_video.*', 'merek.id as id_merek', 'merek.nama_merek', 'produk.nama_produk', 'users.name as nama_affiliator', 'affiliator.contact')
                 ->where('aff_handle.id_campaign', $id)
                 ->orderBy('up_video.id', 'desc')
                 ->get();
@@ -465,7 +471,7 @@ class CampaignController extends Controller
             $dataVideo = DB::table('up_video')
                 ->join('produk', 'up_video.id_produk', '=', 'produk.id')
                 ->join('merek', 'produk.merek_id', '=', 'merek.id')
-                ->select('up_video.*', 'merek.nama_merek', 'produk.nama_produk')
+                ->select('up_video.*', 'merek.id as id_merek', 'merek.nama_merek', 'produk.nama_produk')
                 ->where('up_video.id_affhandle', $affHandle->id)
                 ->orderBy('up_video.id', 'desc')
                 ->get();
@@ -477,7 +483,7 @@ class CampaignController extends Controller
                 ->join('aff_handle', 'up_video.id_affhandle', '=', 'aff_handle.id')
                 ->join('produk', 'up_video.id_produk', '=', 'produk.id')
                 ->join('merek', 'produk.merek_id', '=', 'merek.id')
-                ->select('merek.nama_merek', DB::raw('count(up_video.id) as total_videos'))
+                ->select('merek.id as id_merek', 'merek.nama_merek', DB::raw('count(up_video.id) as total_videos'))
                 ->where('aff_handle.id_campaign', $id)
                 ->groupBy('merek.id', 'merek.nama_merek')
                 ->orderBy('total_videos', 'desc')
@@ -487,7 +493,7 @@ class CampaignController extends Controller
                 ->join('aff_handle', 'up_video.id_affhandle', '=', 'aff_handle.id')
                 ->join('produk', 'up_video.id_produk', '=', 'produk.id')
                 ->join('merek', 'produk.merek_id', '=', 'merek.id')
-                ->select('merek.nama_merek', DB::raw('count(up_video.id) as total_videos'))
+                ->select('merek.id as id_merek', 'merek.nama_merek', DB::raw('count(up_video.id) as total_videos'))
                 ->where('aff_handle.id_campaign', $id)
                 ->where('aff_handle.id_affiliator', $affiliator->id)
                 ->groupBy('merek.id', 'merek.nama_merek')
@@ -639,10 +645,23 @@ class CampaignController extends Controller
             ->get();
 
         foreach ($affiliatorsList as $aff) {
+            // 1. Hitung total video yang sudah disubmit
             $aff->total_submitted = DB::table('up_video')
                 ->where('id_affhandle', $aff->id_affhandle)
                 ->where('id_produk', $id_produk)
                 ->count();
+
+            // 2. Ambil SEMUA note dari baris video yang duplikat untuk produk ini
+            $allNotes = DB::table('up_video')
+                ->where('id_affhandle', $aff->id_affhandle)
+                ->where('id_produk', $id_produk)
+                ->whereNotNull('note')       // Hanya ambil yang ada isinya
+                ->where('note', '!=', '')
+                ->pluck('note')              // Ambil datanya sebagai array kumpulan note
+                ->toArray();
+
+            // Gabungkan semua note dipisahkan dengan koma (Contoh: "Note Video A, Note Video B")
+            $aff->all_notes = !empty($allNotes) ? implode(', ', $allNotes) : null;
         }
 
         $videosForThisProduct = collect();
@@ -651,7 +670,11 @@ class CampaignController extends Controller
         if (request()->has('affhandle_id')) {
             $targetHandleId = request('affhandle_id');
             $selectedAffiliator = collect($affiliatorsList)->firstWhere('id_affhandle', $targetHandleId);
-            $videosForThisProduct = DB::table('up_video')->where('id_affhandle', $targetHandleId)->where('id_produk', $id_produk)->orderBy('id', 'desc')->get();
+            $videosForThisProduct = DB::table('up_video')
+                ->where('id_affhandle', $targetHandleId)
+                ->where('id_produk', $id_produk)
+                ->orderBy('id', 'desc')
+                ->get();
         }
 
         return view('product_submission_admin', [
@@ -662,6 +685,24 @@ class CampaignController extends Controller
             'selectedAffiliator' => $selectedAffiliator,
             'isAdmin' => true
         ]);
+    }
+
+    public function admin_update_video_note(Request $request, $id)
+    {
+        if (Auth::id() != 1) { abort(403); } // Proteksi Admin
+
+        $request->validate([
+            'note' => 'nullable|string|max:500'
+        ]);
+
+        // Update field note di tabel up_video berdasarkan ID baris videonya
+        DB::table('up_video')
+            ->where('id', $id)
+            ->update([
+                'note' => $request->note,
+            ]);
+
+        return redirect()->back()->with('success', 'Catatan video berhasil diperbarui!');
     }
 
     private function getCampaignProductData($campaign, $id_produk) {
@@ -682,26 +723,149 @@ class CampaignController extends Controller
      */
     public function store_video_submission(Request $request)
     {
-        $request->validate([
+        $validator = Validator::make($request->all(), [
             'id_campaign' => 'required',
             'id_produk'   => 'required',
-            'link_video'  => 'required|url'
+            'link_video'  => [
+                'required', 
+                'url', 
+                'regex:/tiktok\.com/i'
+            ]
         ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->with('error', 'Proses dibatalkan! Sistem saat ini hanya mendukung audit otomatis untuk platform TikTok. Silakan masukkan tautan video TikTok yang valid.')
+                ->withErrors($validator) // Untuk mengaktifkan @error di blade jika dipakai
+                ->withInput(); // Agar input yang sudah diketik tidak hilang
+        }
 
         $affiliator = DB::table('affiliator')->where('id_user', Auth::id())->first()->id;
 
         $affhandle = DB::table('aff_handle')->where('id_campaign', $request->id_campaign)->where('id_affiliator', $affiliator)->first()->id;
 
-        // Insert data langsung menggunakan DB::table
+        $produk = DB::table('produk')->join('merek', 'merek.id', '=', 'produk.merek_id')->where('produk.id', $request->id_produk)->select('produk.nama_produk', 'merek.nama_merek')->first();
+        $campaign = DB::table('campaign')->where('id', $request->id_campaign)->first();
+
+         $response = Http::timeout(15)->post('https://bmglbl3.n8n.bocindonesia.com/webhook/1c051b97-d4d9-44de-a693-7c82840da905', [
+            'nama_campaign' => $campaign->nama_campaign,
+            'nama_produk'   => $produk->nama_produk,
+            'nama_brand'   => $produk->nama_merek,
+            'link_video'  => $request->link_video,
+            'id_user'     => Auth::id(),
+        ]);
+
+        // 3. Ambil data JSON hasil kembalian dari node "Respond to Webhook" n8n
+        $n8nResult = $response->json()[0] ?? $response->json();
+
+        // Antisipasi jika n8n mengembalikan error atau struktur tidak sesuai
+        if (!$response->successful() || !isset($n8nResult['kondisi_video'])) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Sistem validasi video sedang sibuk. Silakan coba beberapa saat lagi.');
+        }
+
+        $analisis = $n8nResult['metrik_interaksi'];
+
+        $kondisiVideo = $n8nResult['kondisi_video'];
+
+        // 4. Filter Berdasarkan Hasil Pengecekan n8n
+        if ($kondisiVideo !== 'AMAN (Video Aktif)') {
+            // Jika video mati, terblokir, atau private, batalkan insert dan kembalikan pesan error
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Gagal mengirim! Tautan video Anda terdeteksi: ' . $kondisiVideo);
+        }
+
         DB::table('up_video')->insert([
             'id_affhandle' => $affhandle,
             'id_produk'   => $request->id_produk,
             'link_video'  => $request->link_video,
+            'trafic'      => isset($analisis) ? json_encode($analisis) : null,
+            'status_video' => 'Sudah Di Verifikasi',
+            'hook' => $n8nResult['hook_konten'],
+            'cta' => $n8nResult['cta_konten']
         ]);
 
-        return redirect()->route('affiliator.campaign.products.detail', [
-            'id'        => $request->id_campaign,
-            'id_produk' => $request->id_produk
-        ])->with('success', 'Tautan video submission berhasil dikirim!');
+        return redirect()->back()->with('success', 'Tautan video submission berhasil dikirim!');
+    }
+
+    public function AnalisisCampaign($id){
+       $campaign = DB::table('campaign')->where('id', $id)->first();
+
+        if (!$campaign) {
+            abort(404, 'Campaign tidak ditemukan');
+        }
+
+        // Decode daftar produk master dari campaign
+        $master_produk = json_decode($campaign->produk, true) ?? [];
+
+        // Wadah untuk menampung hasil analisis dari setiap produk
+        $hasil_analisis_produk = [];
+
+        // 2. Lakukan perulangan untuk setiap produk yang terdaftar di campaign ini
+        foreach ($master_produk as $item) {
+            $id_produk = $item['id_produk'];
+
+            // Ambil info nama produk dari tabel produk
+            $info_produk = DB::table('produk')->where('id', $id_produk)->first();
+            $nama_produk = $info_produk ? $info_produk->nama_produk : 'Produk Tidak Diketahui';
+
+            // Ambil semua data video terkait produk ini KHUSUS di dalam campaign sekarang
+            $up_video = DB::table('up_video')
+                ->join('aff_handle', 'aff_handle.id', '=', 'up_video.id_affhandle')
+                ->select('up_video.link_video', 'up_video.trafic', 'up_video.hook', 'up_video.cta')
+                ->where('aff_handle.id_campaign', $id)
+                ->where('up_video.id_produk', $id_produk)
+                ->get();
+
+            // KONDISI A: JIKA BELUM ADA VIDEO SAMA SEKALI UNTUK PRODUK INI
+            if ($up_video->isEmpty()) {
+                $hasil_analisis_produk[] = [
+                    'nama_produk' => $nama_produk,
+                    'status'      => 'kosong',
+                    'pesan'       => "Belum ada performa yang tercatat. Produk ini terdaftar dalam campaign, namun belum ada kreator yang mengunggah video atau data belum masuk ke sistem."
+                ];
+                continue; // Langsung lompat ke produk berikutnya dalam loop
+            }
+
+            // KONDISI B: JIKA DATA VIDEO TERSEDIA, JALANKAN LOGIKA ANALISIS
+            $sorted_videos = $up_video->sortBy(function ($video) {
+                $trafficData = json_decode($video->trafic, true);
+                return $trafficData['views'] ?? 0;
+            });
+
+            $video_views_paling_sedikit = $sorted_videos->first();
+            $video_views_paling_banyak  = $sorted_videos->last();
+
+            $traffic_banyak  = json_decode($video_views_paling_banyak->trafic, true);
+            $traffic_sedikit = json_decode($video_views_paling_sedikit->trafic, true);
+
+            $views_tertinggi = $traffic_banyak['views'] ?? 0;
+            $views_terendah  = $traffic_sedikit['views'] ?? 0;
+
+            $hasil_analisis_produk[] = [
+                'nama_produk'     => $nama_produk,
+                'status'          => 'tersedia',
+                'video_terbanyak'  => $video_views_paling_banyak,
+                'video_tersedikit' => $video_views_paling_sedikit,
+                'rekomendasi_terbaik' => [
+                    'hook' => $video_views_paling_banyak->hook,
+                    'cta'  => $video_views_paling_banyak->cta,
+                    'kesimpulan' => "Untuk produk **{$nama_produk}**, kombinasi **{$video_views_paling_banyak->hook}** dan **{$video_views_paling_banyak->cta}** terbukti paling efektif menghasilkan performa tertinggi hingga mencapai " . number_format($views_tertinggi) . " views."
+                ],
+                'evaluasi_terburuk' => [
+                    'hook' => $video_views_paling_sedikit->hook,
+                    'cta'  => $video_views_paling_sedikit->cta,
+                    'kesimpulan' => "Kombinasi **{$video_views_paling_sedikit->hook}** dan **{$video_views_paling_sedikit->cta}** kurang optimal untuk produk ini, karena tertahan di angka " . number_format($views_terendah) . " views. Disarankan untuk membatasi penggunaan formula ini."
+                ],
+                'saran_strategis' => $video_views_paling_banyak->hook === $video_views_paling_sedikit->hook
+                    ? "Meskipun jenis hook sama-sama menggunakan '{$video_views_paling_banyak->hook}', perbedaan performa kemungkinan besar dipengaruhi oleh eksekusi visual, retensi menit pertama, atau pemilihan CTA '{$video_views_paling_banyak->cta}' yang lebih kuat mendorong interaksi."
+                    : "Fokuskan produksi konten berikutnya menggunakan pola '{$video_views_paling_banyak->hook}' karena terbukti memiliki daya pikat jauh lebih tinggi dibanding '{$video_views_paling_sedikit->hook}' pada produk {$nama_produk}."
+            ];
+        }
+
+        // 3. Oper data array hasil kumpulan analisis produk ke halaman view
+        return view('admin.analisis', compact('hasil_analisis_produk', 'campaign'));
     }
 }

@@ -5,12 +5,6 @@
     @include('navbar')
 
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
-        
-        @if(session('success'))
-        <div class="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-sm font-semibold">
-            {{ session('success') }}
-        </div>
-        @endif
 
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-5">
             <div>
@@ -25,6 +19,15 @@
                         <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     </div>
                 </div>
+
+                <select id="filterBrandSelect"
+                    onchange="filterCampaigns()"
+                    class="px-3 py-2 text-xs rounded-xl bg-white border border-gray-200 focus:outline-none focus:border-blue-500 text-gray-700 shadow-sm transition cursor-pointer">
+                <option value="">Semua Merek</option>
+                @foreach($brands as $brandId => $brandNama)
+                    <option value="{{ $brandId }}">{{ $brandNama }}</option>
+                @endforeach
+            </select>
 
                 <select id="filterStatusSelect" onchange="filterCampaigns()" class="px-3 py-2 text-xs rounded-xl bg-white border border-gray-200 focus:outline-none focus:border-blue-500 text-gray-700 shadow-sm transition cursor-pointer">
                     <option value="">Semua Status</option>
@@ -60,6 +63,18 @@
                             $statusSlug = 'aktif';
                             if ($isExpired) $statusSlug = 'expired';
                             elseif ($isNotStarted) $statusSlug = 'terjadwal';
+                            
+                            $campaignBrandId = '';
+
+                            if (!empty($campaign->produk_array)) {
+                                $firstProductId = $campaign->produk_array[0]['id_produk'] ?? null;
+
+                                $product = $products->firstWhere('id', $firstProductId);
+
+                                if ($product) {
+                                    $campaignBrandId = $product->merek_id;
+                                }
+                            }
                         @endphp
 
                         <tr class="campaign-row hover:bg-gray-50/50 transition" data-status="{{ $statusSlug }}">
@@ -89,6 +104,9 @@
                                 <div class="inline-flex gap-2">
                                     <a href="{{ route('affiliator.campaign.detail', $campaign->id) }}" class="inline-block px-3 py-1.5 bg-blue-50 text-[#003da5] hover:bg-blue-100 text-xs font-bold rounded-lg transition cursor-pointer text-center">
                                         Dashboard
+                                    </a>
+                                    <a href="{{ route('campaign.analisis', $campaign->id) }}" class="inline-block px-3 py-1.5 bg-blue-50 text-[#003da5] hover:bg-blue-100 text-xs font-bold rounded-lg transition cursor-pointer text-center">
+                                        Analisis
                                     </a>
                                     <button onclick="openDetailModal({{ json_encode($campaign) }})" class="px-3 py-1.5 bg-blue-50 text-[#003da5] hover:bg-blue-100 text-xs font-bold rounded-lg transition cursor-pointer">
                                         Detail
@@ -168,7 +186,7 @@
     </div>
 </div>
 
-<div id="campaignModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+<div id="campaignModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
     <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeCampaignModal()"></div>
     
     <form id="campaignForm" method="POST" enctype="multipart/form-data" class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-xl border border-gray-100 transform transition-all relative z-10 flex flex-col max-h-[90vh]">
@@ -227,13 +245,13 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-blue-50/40 p-4 rounded-2xl border border-blue-100/70">
                 <div>
                     <label class="block text-xs font-bold text-blue-900 uppercase tracking-wider mb-1.5">Target Total Video Campaign</label>
-                    <input type="number" min="1" name="target_video_campaign" id="formTargetVideoCampaign" required placeholder="Cth: 100 (Total kumulatif video internal)" 
+                    <input type="number" min="1" name="target_video_campaign" id="formTargetVideoCampaign" required placeholder="Cth: 100" 
                            class="w-full px-4 py-2.5 bg-white rounded-xl border border-gray-200 focus:outline-none focus:border-[#003da5] text-sm text-gray-700">
                     <span class="text-[10px] text-gray-400 block mt-1">Acuan tim internal untuk memantau akumulasi upload semua creator.</span>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-blue-900 uppercase tracking-wider mb-1.5">Maksimal Affiliator Terdaftar</label>
-                    <input type="number" min="1" name="maksimal_affiliator" id="formMaksimalAffiliator" required placeholder="Cth: 25 (Batasan kuota peserta)" 
+                    <input type="number" min="1" name="maksimal_affiliator" id="formMaksimalAffiliator" required placeholder="Cth: 25" 
                            class="w-full px-4 py-2.5 bg-white rounded-xl border border-gray-200 focus:outline-none focus:border-[#003da5] text-sm text-gray-700">
                     <span class="text-[10px] text-gray-400 block mt-1">Membatasi jumlah maksimal registrasi slot creator di campaign ini.</span>
                 </div>
@@ -271,7 +289,7 @@
                         </div>
                     </div>
 
-                    <div class="space-y-2 border-b border-gray-200/60 pb-3 last:border-b-0 last:pb-0">
+                    {{-- <div class="space-y-2 border-b border-gray-200/60 pb-3 last:border-b-0 last:pb-0">
                         <label class="inline-flex items-center text-xs font-bold text-gray-700 cursor-pointer">
                             <input type="checkbox" name="platform_chosen[]" value="Instagram" onchange="togglePlatformCriteria('Instagram')" class="rounded text-[#003da5] focus:ring-[#003da5] mr-2">
                             📸 Instagram
@@ -303,9 +321,20 @@
                                 <input type="text" name="platform_meta[Shopee][gmv]" placeholder="Cth: Rp 2.000.000" class="w-full px-3 py-1.5 bg-white rounded-lg border border-gray-200 text-xs focus:outline-none focus:border-[#003da5]">
                             </div>
                         </div>
-                    </div>
+                    </div> --}}
 
                 </div>
+            </div>
+
+            <div class="p-4 bg-slate-50 rounded-2xl border border-gray-200/80">
+                <label class="block text-xs font-bold text-[#003da5] uppercase tracking-wider mb-2">Pilih Merek Utama Campaign</label>
+                <select id="formMerekUtama" onchange="handleMerekUtamaChange()" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-[#003da5] text-sm font-bold text-gray-700 bg-white shadow-xs">
+                    <option value="">-- Pilih Merek Utama --</option>
+                    @foreach($brands as $brandId => $brandNama)
+                        <option value="{{ $brandId }}">{{ $brandNama }}</option>
+                    @endforeach
+                </select>
+                <p class="text-[10px] text-gray-400 mt-1.5">*Pilih salah satu entitas merek mitra di atas terlebih dahulu untuk membuka kunci pemetaan sub-produk di bawah.</p>
             </div>
 
             <div class="border-t border-gray-100 pt-4 space-y-3">
@@ -314,13 +343,12 @@
                         <span class="text-xs font-bold text-gray-700 uppercase tracking-wider block">Pemetaan Produk Terikat</span>
                         <span class="text-[10px] text-gray-400 block mt-0.5">*Target Video di bawah ini adalah beban wajib per individu affiliator</span>
                     </div>
-                    <button type="button" onclick="addProdukRow()" class="px-2.5 py-1 bg-blue-50 text-[#003da5] text-xs font-bold rounded-lg hover:bg-blue-100 transition">
+                    <button type="button" id="btnTambahProduk" onclick="addProdukRow()" disabled class="px-2.5 py-1 bg-gray-100 text-gray-400 text-xs font-bold rounded-lg cursor-not-allowed transition">
                         + Tambah Produk
                     </button>
                 </div>
                 
-                <div id="produk-wrapper" class="space-y-3">
-                    </div>
+                <div id="produk-wrapper" class="space-y-3"></div>
             </div>
         </div>
 
@@ -334,7 +362,6 @@
 <script>
 let rowIndex = 0;
 
-// Menyimpan daftar master produk dari PHP ke Array JavaScript agar dapat digunakan berulang kali di baris baru
 const masterProducts = @json($products);
 
 function openCampaignModal(mode, data = null) {
@@ -348,7 +375,10 @@ function openCampaignModal(mode, data = null) {
     wrapper.innerHTML = ''; 
     rowIndex = 0;
 
-    // Reset status platform checkbox & kriteria
+    // Reset status awal tombol baris sub-produk ke kondisi terkunci
+    lockProductSection();
+
+    // Reset status platform checkbox & sub-kriteria element
     document.querySelectorAll('input[name="platform_chosen[]"]').forEach(cb => {
         cb.checked = false;
         const criteriaDiv = document.getElementById(`criteria_${cb.value}`);
@@ -365,16 +395,14 @@ function openCampaignModal(mode, data = null) {
         document.getElementById('formTanggalMulai').value = '';
         document.getElementById('formTanggalSelesai').value = '';
         document.getElementById('formTipeRate').value = '';
+        document.getElementById('formMerekUtama').value = ''; // Reset Dropdown Merek
         document.getElementById('formDeskripsi').value = '';
         document.getElementById('formSow').value = '';
         document.getElementById('formFileBrief').value = ''; 
-        
-        // RESET FIELD BARU
         document.getElementById('formTargetVideoCampaign').value = '';
         document.getElementById('formMaksimalAffiliator').value = '';
         
         if (editFileHint) editFileHint.classList.add('hidden');
-        addProdukRow();
     } 
     else if (mode === 'edit' && data) {
         title.innerText = "Edit Aturan Program Campaign";
@@ -388,14 +416,12 @@ function openCampaignModal(mode, data = null) {
         document.getElementById('formDeskripsi').value = data.deskripsi ?? '';
         document.getElementById('formSow').value = data.sow ?? '';
         document.getElementById('formFileBrief').value = ''; 
-
-        // BIND DATA FIELD BARU DARI DATABASE
         document.getElementById('formTargetVideoCampaign').value = data.jumlah_allvideo ?? '';
         document.getElementById('formMaksimalAffiliator').value = data.jumlah_affiliator ?? '';
 
         if (editFileHint) editFileHint.classList.remove('hidden');
 
-        // Populasi Platform JSON
+        // Populasi Platform JSON Meta
         if (data.platform) {
             const platformObj = typeof data.platform === 'string' ? JSON.parse(data.platform) : data.platform;
             Object.keys(platformObj).forEach(platformName => {
@@ -412,17 +438,54 @@ function openCampaignModal(mode, data = null) {
             });
         }
 
-        // Populasi Array Produk
+        // Otomatisasi pembacaan Merek Terikat dari item produk pertama saat mode EDIT
         if (data.produk_array && data.produk_array.length > 0) {
+            const firstProductId = data.produk_array[0].id_produk;
+            const matchingProd = masterProducts.find(p => p.id == firstProductId);
+            if (matchingProd) {
+                // Set value dropdown Merek Utama sesuai database relasional (merek_id)
+                document.getElementById('formMerekUtama').value = matchingProd.merek_id; 
+                unlockProductSection();
+            }
+
+            // Render ulang seluruh item list produk yang tersimpan
             data.produk_array.forEach(item => { addProdukRow(item); });
-        } else {
-            addProdukRow();
         }
     }
 
     modal.classList.remove('hidden');
     modal.classList.add('flex'); 
     document.body.style.overflow = 'hidden';
+}
+
+function handleMerekUtamaChange() {
+    const merekId = document.getElementById('formMerekUtama').value;
+    const wrapper = document.getElementById('produk-wrapper');
+    
+    // Setiap kali entitas merek diganti, bersihkan list baris lama agar tidak cross-data
+    wrapper.innerHTML = '';
+    rowIndex = 0;
+
+    if (merekId !== '') {
+        unlockProductSection();
+        addProdukRow(); // Inisialisasi baris pertama otomatis setelah terbuka
+    } else {
+        lockProductSection();
+    }
+}
+
+function unlockProductSection() {
+    const btn = document.getElementById('btnTambahProduk');
+    btn.disabled = false;
+    btn.classList.remove('bg-gray-100', 'text-gray-400', 'cursor-not-allowed');
+    btn.classList.add('bg-blue-50', 'text-[#003da5]', 'hover:bg-blue-100');
+}
+
+function lockProductSection() {
+    const btn = document.getElementById('btnTambahProduk');
+    btn.disabled = true;
+    btn.classList.add('bg-gray-100', 'text-gray-400', 'cursor-not-allowed');
+    btn.classList.remove('bg-blue-50', 'text-[#003da5]', 'hover:bg-blue-100');
 }
 
 function togglePlatformCriteria(platformName) {
@@ -438,27 +501,35 @@ function togglePlatformCriteria(platformName) {
 
 function addProdukRow(selectedItem = null) {
     const wrapper = document.getElementById('produk-wrapper');
+    const selectedMerekId = document.getElementById('formMerekUtama').value;
+
+    if (!selectedMerekId) return; // Keamanan tambahan jika dipanggil paksa
+
     const row = document.createElement('div');
     row.className = "grid grid-cols-1 sm:grid-cols-12 gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200/60 relative items-end produk-item";
 
-    let productOptions = `<option value="">-- Pilih --</option>`;
+    // FILTER HANYA PRODUK YANG MEMILIKI MEREK_ID YANG SAMA
+    let productOptions = `<option value="">-- Pilih Produk --</option>`;
     masterProducts.forEach(prod => {
-        const isSelected = selectedItem && selectedItem.id_produk == prod.id ? 'selected' : '';
-        productOptions += `<option value="${prod.id}" ${isSelected}>${prod.nama_produk}</option>`;
+        // Ganti 'prod.merek_id' jika nama kolom di tabel produk Anda berbeda
+        if (prod.merek_id == selectedMerekId) {
+            const isSelected = selectedItem && selectedItem.id_produk == prod.id ? 'selected' : '';
+            productOptions += `<option value="${prod.id}" ${isSelected}>${prod.nama_produk}</option>`;
+        }
     });
 
     const vVal = selectedItem ? selectedItem.jumlah_video : '';
     const kVal = selectedItem ? selectedItem.komisi : '';
 
     row.innerHTML = `
-        <div class="sm:col-span-5">
+        <div class="sm:col-span-6">
             <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Produk</label>
             <select name="produk[${rowIndex}][id_produk]" required class="w-full px-3 py-1.5 bg-white rounded-lg border border-gray-200 text-xs focus:outline-none focus:border-[#003da5]">
                 ${productOptions}
             </select>
         </div>
-        <div class="sm:col-span-3">
-            <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Target Video / Creator</label>
+        <div class="sm:col-span-2">
+            <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Target Video</label>
             <input type="number" name="produk[${rowIndex}][jumlah_video]" min="1" required value="${vVal}" placeholder="Cth: 3" class="w-full px-3 py-1.5 bg-white rounded-lg border border-gray-200 text-xs focus:outline-none focus:border-[#003da5]">
         </div>
         <div class="sm:col-span-3">
@@ -473,6 +544,24 @@ function addProdukRow(selectedItem = null) {
     `;
     wrapper.appendChild(row);
     rowIndex++;
+}
+
+function filterProductByBrand(brandSelectElement, targetIndex) {
+    const selectedBrand = brandSelectElement.value;
+    const productSelect = document.getElementById(`select_prod_${targetIndex}`);
+    
+    // Kosongkan dan set default option
+    productSelect.innerHTML = `<option value="">-- Pilih Produk --</option>`;
+
+    // Saring list produk berdasarkan merek terikat
+    masterProducts.forEach(prod => {
+        if (selectedBrand === '' || prod.merek === selectedBrand) {
+            const option = document.createElement('option');
+            option.value = prod.id;
+            option.text = prod.nama_produk;
+            productSelect.appendChild(option);
+        }
+    });
 }
 
 function removeRow(button) {

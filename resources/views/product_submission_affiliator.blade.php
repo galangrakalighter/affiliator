@@ -73,7 +73,7 @@
                     <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                         <h3 class="font-bold text-gray-800 text-sm border-b border-gray-50 pb-2">➕ Submit Link Baru</h3>
                         
-                        <form action="{{ route('affiliator.video.store') }}" method="POST" class="space-y-4">
+                        <form id="form-submission" action="{{ route('affiliator.video.store') }}" method="POST" class="space-y-4">
                             @csrf
                             <input type="hidden" name="id_campaign" value="{{ $campaign->id }}">
                             <input type="hidden" name="id_produk" value="{{ $selectedProduct->id }}">
@@ -81,11 +81,18 @@
                             <div>
                                 <label class="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">URL Video Konten</label>
                                 <input type="url" name="link_video" placeholder="https://www.tiktok.com/..." 
-                                       class="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-800" required>
+                                    class="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-800" required>
                             </div>
 
-                            <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer">
-                                Kirim Tautan Video
+                            <button type="submit" id="btn-submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer flex items-center justify-center gap-2">
+                                <span id="btn-text">Kirim Tautan Video</span>
+                                
+                                <span id="btn-spinner" class="hidden">
+                                    <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </span>
                             </button>
                         </form>
                     </div>
@@ -131,4 +138,21 @@
 
     </main>
 </div>
+
+<script>
+    document.getElementById('form-submission').addEventListener('submit', function (e) {
+        const btnSubmit = document.getElementById('btn-submit');
+        const btnText = document.getElementById('btn-text');
+        const btnSpinner = document.getElementById('btn-spinner');
+
+        // 1. Kunci tombol agar tidak bisa diklik dua kali
+        btnSubmit.disabled = true;
+
+        // 2. Ubah teks tombol menjadi status verifikasi
+        btnText.innerText = 'Sedang memverifikasi tautan video...';
+
+        // 3. Munculkan animasi loading spinner Tailwind
+        btnSpinner.classList.remove('hidden');
+    });
+</script>
 @endsection

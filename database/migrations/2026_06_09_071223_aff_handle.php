@@ -17,7 +17,7 @@ return new class extends Migration
             $table->foreignId('id_affiliator')->constrained('affiliator')->onDelete('cascade');
             $table->boolean('is_approved')->default(false);
             $table->json('produk');
-            $table->string('boost_code');
+            $table->string('boost_code')->nullable();
             $table->timestamps();
         });
     }

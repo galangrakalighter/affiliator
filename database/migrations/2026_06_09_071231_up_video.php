@@ -16,6 +16,11 @@ return new class extends Migration
             $table->foreignId('id_affhandle')->constrained('aff_handle')->onDelete('cascade');
             $table->foreignId('id_produk')->constrained('produk')->onDelete('cascade');
             $table->string('link_video', 2048);
+            $table->string('note')->nullable();
+            $table->json('trafic')->nullable();
+            $table->string('status_video');
+            $table->string('hook');
+            $table->string('cta');
         });
     }
 

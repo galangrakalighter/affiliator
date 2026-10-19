@@ -24,15 +24,16 @@ class DashboardController extends Controller
                          ->join('merek', 'produk.merek_id', '=', 'merek.id')
                          ->join('affiliator', 'aff_handle.id_affiliator', '=', 'affiliator.id')
                          ->join('users', 'affiliator.id_user', '=', 'users.id')
-                         ->select('users.name as affiliator_name', 'merek.nama_merek', 'produk.nama_produk', 'up_video.link_video', 'affiliator.contact')
+                         ->select('users.name as affiliator_name', 'merek.nama_merek', 'produk.nama_produk', 'up_video.link_video', 'affiliator.contact', 'merek.id as id_merek', 'up_video.trafic', 'up_video.note', 'up_video.hook', 'up_video.cta')
                          ->orderBy('up_video.id', 'desc')
                          ->limit(5)
                          ->get();
+            
             $topBrands = DB::table('up_video')
                 ->join('aff_handle', 'up_video.id_affhandle', '=', 'aff_handle.id')
                 ->join('produk', 'aff_handle.id_campaign', '=', 'produk.id')
                 ->join('merek', 'produk.merek_id', '=', 'merek.id') // Sesuaikan brand_id atau merek_id
-                ->select('merek.nama_merek', DB::raw('count(up_video.id) as total_videos'))
+                ->select('merek.nama_merek', DB::raw('count(up_video.id) as total_videos'), 'merek.id as merek_id')
                 ->groupBy('merek.id', 'merek.nama_merek')
                 ->orderBy('total_videos', 'desc')
                 ->take(5)
@@ -52,35 +53,45 @@ class DashboardController extends Controller
         // 🛡️ KONDISI 2: Jika User adalah Affiliator (ID selain 1)
         // Cari data profilnya di tabel affiliator berdasarkan Foreign Key `id_user`
         $affiliator = DB::table('affiliator')
-                        ->where('id_user', $user->id)
-                        ->first();
+            ->where('id_user', $user->id)
+            ->first();
 
-        // Antisipasi cadangan jika data profil di tabel affiliator belum terisi/kosong
         if (!$affiliator) {
             $affiliator = (object) [
+                'id' => 0,
                 'nama_tiktok' => '-', 'url_tiktok' => '#', 'foll_tiktok' => 0, 'gmv_tt' => 0,
                 'nama_ig' => '-', 'url_ig' => '#', 'foll_ig' => 0,
                 'nama_shopee' => '-', 'url_shopee' => '#', 'foll_shopee' => 0, 'gmv_shopee' => 0,
                 'provinsi' => '-', 'gender' => '-', 'contact' => '-'
             ];
         }
-        
+
         $registeredProducts = DB::table('produk')
             ->join('merek', 'produk.merek_id', '=', 'merek.id')
             ->join('aff_handle', 'produk.id', '=', 'aff_handle.id_campaign')
-            ->where('aff_handle.id_affiliator', $affiliator->id) // Sesuaikan variabel ID affiliator Anda
+            ->where('aff_handle.id_affiliator', $affiliator->id)
             ->select('produk.*', 'merek.nama_merek')
             ->get();
 
+        // ✨ PERUBAHAN QUERY: Tambah Join ke tabel Merek untuk mengambil nama_merek
         $myCampaigns = DB::table('aff_handle')
                 ->join('campaign', 'aff_handle.id_campaign', '=', 'campaign.id')
-                ->select('campaign.*', 'aff_handle.is_approved', 'aff_handle.created_at as joined_at')
+                ->join('merek', 'campaign.merek_id', '=', 'merek.id') // <-- Join Merek
+                ->select(
+                    'campaign.*', 
+                    'aff_handle.is_approved', 
+                    'aff_handle.created_at as joined_at',
+                    'merek.nama_merek', // <-- Ambil Nama Merek
+                    DB::raw("CASE WHEN campaign.tanggal_selesai >= NOW() THEN 'Berjalan' ELSE 'Selesai' END as status_berjalan")
+                )
                 ->where('aff_handle.id_affiliator', $affiliator->id)
                 ->orderBy('aff_handle.created_at', 'desc')
                 ->get();
 
-        // Tampilkan halaman khusus affiliator (Sisi Hijau/Emerald)
-        return view('affiliator.dashboard_affiliator', compact('affiliator', 'registeredProducts', 'myCampaigns'));
+        // ✨ AMBIL DATA MEREK AKTIF: Untuk drop-down filtering di Blade
+        $brands = DB::table('merek')->orderBy('nama_merek', 'asc')->get();
+
+        return view('affiliator.dashboard_affiliator', compact('affiliator', 'registeredProducts', 'myCampaigns', 'brands'));
     }
 
     public function affiliator(){

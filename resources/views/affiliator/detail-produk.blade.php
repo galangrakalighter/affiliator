@@ -16,13 +16,6 @@
             </span>
         </div>
 
-        @if(session('success'))
-            <div class="bg-emerald-500 text-white p-4 rounded-2xl shadow-md text-sm text-center font-medium">{{ session('success') }}</div>
-        @endif
-        @if(session('error'))
-            <div class="bg-amber-500 text-white p-4 rounded-2xl shadow-md text-sm text-center font-medium">{{ session('error') }}</div>
-        @endif
-
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             
             <div class="lg:col-span-1 bg-white rounded-3xl border border-gray-200 p-6 shadow-sm space-y-6">

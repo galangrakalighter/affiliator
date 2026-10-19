@@ -5,10 +5,6 @@
 
     @include('navbar')
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-10 overflow-y-auto">
-        
-        @if(session('success'))
-            <div class="bg-emerald-500 text-white p-4 rounded-2xl shadow-md text-sm text-center font-medium animate-fade-in">{{ session('success') }}</div>
-        @endif
 
         <section class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">

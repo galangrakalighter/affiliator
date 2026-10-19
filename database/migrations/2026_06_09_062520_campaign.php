@@ -22,6 +22,8 @@ return new class extends Migration
             $table->text('sow');
             $table->string('file_brief')->nullable();
             $table->string('tipe_rate');
+            $table->string('status');
+            $table->foreignId('merek_id')->constrained('merek')->onDelete('cascade');
             $table->date('tanggal_mulai');
             $table->date('tanggal_selesai');
             $table->timestamps();
